@@ -19,8 +19,10 @@ use crate::adb::AdbDevice;
 
 use super::{parse_key_line, KeyEntry};
 
-/// How long to wait before respawning `adb logcat` after the TV drops.
+/// Initial delay before retrying `adb logcat` after the TV drops.
 const RETRY_DELAY: Duration = Duration::from_secs(3);
+/// Maximum backoff delay while the TV remains offline.
+const MAX_RETRY_DELAY: Duration = Duration::from_secs(60);
 /// Granularity of the interruptible retry wait.
 const RETRY_STEP: Duration = Duration::from_millis(100);
 
@@ -135,15 +137,26 @@ impl Drop for InputLogger {
 /// Reconnect-and-stream loop. Exits only when `running` is cleared.
 fn supervise(adb: &AdbDevice, dir: &Path, shared: &Shared) {
     let mut writer = DailyWriter::new(dir.to_path_buf());
+    let mut delay = RETRY_DELAY;
     while shared.running.load(Ordering::Relaxed) {
-        let _ = stream_once(adb, shared, &mut writer);
+        let connected = stream_once(adb, shared, &mut writer).is_ok_and(|ok| ok);
         shared.capturing.store(false, Ordering::Relaxed);
-        wait_or_stop(shared, RETRY_DELAY);
+        delay = next_retry_delay(delay, connected);
+        wait_or_stop(shared, delay);
+    }
+}
+
+fn next_retry_delay(current: Duration, connected: bool) -> Duration {
+    if connected {
+        RETRY_DELAY
+    } else {
+        (current.saturating_mul(2)).min(MAX_RETRY_DELAY)
     }
 }
 
 /// Connect, spawn one logcat reader, consume its lines until it ends.
-fn stream_once(adb: &AdbDevice, shared: &Shared, writer: &mut DailyWriter) -> Result<()> {
+/// Returns `Ok(true)` if a streaming session ran, `Ok(false)` / `Err` otherwise.
+fn stream_once(adb: &AdbDevice, shared: &Shared, writer: &mut DailyWriter) -> Result<bool> {
     adb.ensure_connected()?;
     let target = adb.target();
     let mut child = spawn_logcat(&target)?;
@@ -158,8 +171,10 @@ fn stream_once(adb: &AdbDevice, shared: &Shared, writer: &mut DailyWriter) -> Re
     }
     shared.capturing.store(true, Ordering::Relaxed);
 
+    let mut saw_output = false;
     let mut failure = None;
     for line in BufReader::new(stdout).lines() {
+        saw_output = true;
         if !shared.running.load(Ordering::Relaxed) {
             break;
         }
@@ -175,7 +190,7 @@ fn stream_once(adb: &AdbDevice, shared: &Shared, writer: &mut DailyWriter) -> Re
     reap_child(shared);
     match failure {
         Some(e) => Err(e),
-        None => Ok(()),
+        None => Ok(saw_output),
     }
 }
 
@@ -278,5 +293,15 @@ mod tests {
         let start = std::time::Instant::now();
         wait_or_stop(&shared, Duration::from_secs(30));
         assert!(start.elapsed() < Duration::from_secs(1));
+    }
+
+    #[test]
+    fn test_next_retry_delay_backs_off_and_resets() {
+        assert_eq!(next_retry_delay(RETRY_DELAY, false), Duration::from_secs(6));
+        assert_eq!(
+            next_retry_delay(Duration::from_secs(40), false),
+            MAX_RETRY_DELAY
+        );
+        assert_eq!(next_retry_delay(MAX_RETRY_DELAY, true), RETRY_DELAY);
     }
 }

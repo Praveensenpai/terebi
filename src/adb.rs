@@ -15,22 +15,38 @@ const ADB_TIMEOUT: Duration = Duration::from_secs(20);
 /// Poll interval while waiting for an ADB child to finish.
 const POLL_INTERVAL: Duration = Duration::from_millis(25);
 
+/// Minimum gap between full `/24` LAN scans when the TV is offline.
+const SUBNET_SCAN_COOLDOWN: Duration = Duration::from_secs(300);
+
+/// Timeout for probing a previously cached TV IP directly before scanning.
+const CACHED_PROBE_TIMEOUT: Duration = Duration::from_millis(400);
+
 static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
+
+#[derive(Debug, Default)]
+struct DiscoveryState {
+    cached_ip: Option<String>,
+    last_scan_at: Option<Instant>,
+}
 
 #[derive(Debug, Clone)]
 pub struct AdbDevice {
     pub ip: String,
     pub port: u16,
-    resolved_ip: Arc<Mutex<Option<String>>>,
+    state: Arc<Mutex<DiscoveryState>>,
 }
 
 impl AdbDevice {
     #[must_use]
     pub fn new(ip: String, port: u16) -> Self {
+        let initial_cached = discovery::load_cached_ip(&discovery::cached_ip_path());
         Self {
             ip,
             port,
-            resolved_ip: Arc::new(Mutex::new(None)),
+            state: Arc::new(Mutex::new(DiscoveryState {
+                cached_ip: initial_cached,
+                last_scan_at: None,
+            })),
         }
     }
 
@@ -40,20 +56,37 @@ impl AdbDevice {
         }
 
         let mut lock = self
-            .resolved_ip
+            .state
             .lock()
             .map_err(|e| anyhow::anyhow!("Lock poisoned: {e}"))?;
 
-        if let Some(ref cached_ip) = *lock {
+        if let Some(attached) = discovery::find_attached_adb_device() {
+            let target = format!("{attached}:{}", self.port);
+            if lock.cached_ip.as_deref() != Some(&attached) {
+                discovery::save_cached_ip(&discovery::cached_ip_path(), &attached);
+                lock.cached_ip = Some(attached);
+            }
+            return Ok(target);
+        }
+
+        if let Some(ref cached_ip) = lock.cached_ip {
             let candidate = format!("{cached_ip}:{}", self.port);
-            if Self::is_target_connected(&candidate) {
+            if Self::is_target_connected(&candidate)
+                || discovery::probe_tcp_port(cached_ip, self.port, CACHED_PROBE_TIMEOUT)
+            {
                 return Ok(candidate);
             }
         }
 
-        if let Some(discovered) = discovery::discover_tv_ip(self.port) {
+        if !should_scan_now(lock.last_scan_at, Instant::now(), SUBNET_SCAN_COOLDOWN) {
+            anyhow::bail!("TV offline; skipping /24 subnet scan during cooldown.");
+        }
+
+        lock.last_scan_at = Some(Instant::now());
+        if let Some(discovered) = discovery::scan_subnet_for_adb(self.port) {
             let target = format!("{discovered}:{}", self.port);
-            *lock = Some(discovered);
+            discovery::save_cached_ip(&discovery::cached_ip_path(), &discovered);
+            lock.cached_ip = Some(discovered);
             return Ok(target);
         }
 
@@ -169,6 +202,11 @@ impl AdbDevice {
         run_captured(&mut command, ADB_TIMEOUT)
             .with_context(|| format!("adb exec-out failed on {target}"))
     }
+}
+
+/// Returns true if no scan has run yet or the cooldown window has elapsed.
+fn should_scan_now(last_scan: Option<Instant>, now: Instant, cooldown: Duration) -> bool {
+    last_scan.is_none_or(|prev| now.saturating_duration_since(prev) >= cooldown)
 }
 
 /// Extract the state ADB lists for `target`, skipping the header line.
@@ -317,5 +355,18 @@ mod tests {
             started.elapsed() < Duration::from_secs(3),
             "timeout was not enforced"
         );
+    }
+
+    #[test]
+    fn test_should_scan_now_enforces_cooldown() {
+        let t0 = Instant::now();
+        let cooldown = Duration::from_secs(300);
+        assert!(should_scan_now(None, t0, cooldown));
+        assert!(!should_scan_now(
+            Some(t0),
+            t0 + Duration::from_secs(10),
+            cooldown
+        ));
+        assert!(should_scan_now(Some(t0), t0 + cooldown, cooldown));
     }
 }

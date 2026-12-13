@@ -15,7 +15,7 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
 
 ## 3. Module & Interface Skeleton
 
-### `src/adb.rs` (Role: general, Lines: 321)
+### `src/adb.rs` (Role: general, Lines: 372)
 - **Responsibility**: Core general logic in src/adb.rs
 - **Imports**: use anyhow :: { Context , Result } , use std :: fs :: { self , File } , use std :: process :: { Command , Stdio } , use std :: sync :: atomic :: { AtomicU64 , Ordering } , use std :: sync :: { Arc , Mutex } , use std :: time :: { Duration , Instant } , use crate :: discovery 
 - **Types & Enums**:
@@ -178,19 +178,23 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn prompt_setup () -> Result < Self >
   ```
 
-### `src/discovery.rs` (Role: general, Lines: 129)
+### `src/discovery.rs` (Role: general, Lines: 234)
 - **Responsibility**: Core general logic in src/discovery.rs
-- **Imports**: use std :: net :: { IpAddr , SocketAddr , TcpStream , UdpSocket } , use std :: process :: Command , use std :: sync :: mpsc , use std :: thread , use std :: time :: Duration 
+- **Imports**: use std :: fs , use std :: net :: { IpAddr , Ipv4Addr , SocketAddr , TcpStream , UdpSocket } , use std :: path :: { Path , PathBuf } , use std :: process :: Command , use std :: sync :: mpsc , use std :: thread , use std :: time :: Duration 
 - **Public Functions & Signatures**:
   ```rust
   fn is_emulator_serial (serial : & str) -> bool
+  fn is_non_lan_ipv4 (ip : Ipv4Addr) -> bool
+  fn probe_tcp_port (ip : & str , port : u16 , timeout : Duration) -> bool
   fn find_attached_adb_device () -> Option < String >
   fn detect_local_subnet_prefix () -> Option < String >
   fn scan_subnet_for_adb (port : u16) -> Option < String >
-  fn discover_tv_ip (port : u16) -> Option < String >
+  fn cached_ip_path () -> PathBuf
+  fn load_cached_ip (path : & Path) -> Option < String >
+  fn save_cached_ip (path : & Path , ip : & str)
   ```
 
-### `src/input_log/capture.rs` (Role: general, Lines: 282)
+### `src/input_log/capture.rs` (Role: general, Lines: 307)
 - **Responsibility**: Core general logic in src/input_log/capture.rs
 - **Imports**: use std :: fs :: { self , File , OpenOptions } , use std :: io :: { BufRead , BufReader , Write } , use std :: path :: { Path , PathBuf } , use std :: process :: { Child , Command , Stdio } , use std :: sync :: atomic :: { AtomicBool , Ordering } , use std :: sync :: { Arc , Mutex } , use std :: thread :: { self , JoinHandle } , use std :: time :: Duration , use anyhow :: { Context , Result } , use crate :: adb :: AdbDevice , use super :: { parse_key_line , KeyEntry } 
 - **Types & Enums**:
