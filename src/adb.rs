@@ -1,33 +1,23 @@
 use anyhow::{Context, Result};
-use std::fs::{self, File};
-use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::process::Command;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::discovery;
+
+mod resolve;
+mod runner;
+
+use resolve::{has_explicit_ip, parse_device_state, resolve_with_scan, DiscoveryState};
+use runner::run_captured;
 
 /// Upper bound for any single ADB round trip. A TV that drops off the network
 /// leaves `adb` blocked forever; without this the bot's single-threaded loop
 /// would stop answering Telegram as well.
 const ADB_TIMEOUT: Duration = Duration::from_secs(20);
 
-/// Poll interval while waiting for an ADB child to finish.
-const POLL_INTERVAL: Duration = Duration::from_millis(25);
-
-/// Minimum gap between full `/24` LAN scans when the TV is offline.
-const SUBNET_SCAN_COOLDOWN: Duration = Duration::from_secs(300);
-
-/// Timeout for probing a previously cached TV IP directly before scanning.
-const CACHED_PROBE_TIMEOUT: Duration = Duration::from_millis(400);
-
-static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
-
-#[derive(Debug, Default)]
-struct DiscoveryState {
-    cached_ip: Option<String>,
-    last_scan_at: Option<Instant>,
-}
+/// Upper bound for `adb connect` handshakes so dead hosts do not stall the bot.
+const ADB_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone)]
 pub struct AdbDevice {
@@ -43,62 +33,51 @@ impl AdbDevice {
         Self {
             ip,
             port,
-            state: Arc::new(Mutex::new(DiscoveryState {
-                cached_ip: initial_cached,
-                last_scan_at: None,
-            })),
+            state: Arc::new(Mutex::new(DiscoveryState::new(initial_cached))),
         }
     }
 
     pub fn resolve_target(&self) -> Result<String> {
-        if self.ip != "auto" && !self.ip.is_empty() {
-            return Ok(format!("{}:{}", self.ip, self.port));
-        }
-
         let mut lock = self
             .state
             .lock()
             .map_err(|e| anyhow::anyhow!("Lock poisoned: {e}"))?;
+        let devices_out = Self::adb_devices_output();
+        resolve_with_scan(&self.ip, self.port, &mut lock, devices_out.as_deref())
+    }
 
-        if let Some(attached) = discovery::find_attached_adb_device() {
-            let target = format!("{attached}:{}", self.port);
-            if lock.cached_ip.as_deref() != Some(&attached) {
-                discovery::save_cached_ip(&discovery::cached_ip_path(), &attached);
-                lock.cached_ip = Some(attached);
+    fn clear_active_if_matches(&self, target: &str) {
+        let Some((ip, _)) = target.split_once(':') else {
+            return;
+        };
+        if let Ok(mut lock) = self.state.lock() {
+            if lock.active_ip.as_deref() == Some(ip) {
+                lock.active_ip = None;
             }
-            return Ok(target);
-        }
-
-        if let Some(ref cached_ip) = lock.cached_ip {
-            let candidate = format!("{cached_ip}:{}", self.port);
-            if Self::is_target_connected(&candidate)
-                || discovery::probe_tcp_port(cached_ip, self.port, CACHED_PROBE_TIMEOUT)
-            {
-                return Ok(candidate);
+            if lock.cached_ip.as_deref() == Some(ip) {
+                lock.cached_ip = None;
             }
         }
-
-        if !should_scan_now(lock.last_scan_at, Instant::now(), SUBNET_SCAN_COOLDOWN) {
-            anyhow::bail!("TV offline; skipping /24 subnet scan during cooldown.");
-        }
-
-        lock.last_scan_at = Some(Instant::now());
-        if let Some(discovered) = discovery::scan_subnet_for_adb(self.port) {
-            let target = format!("{discovered}:{}", self.port);
-            discovery::save_cached_ip(&discovery::cached_ip_path(), &discovered);
-            lock.cached_ip = Some(discovered);
-            return Ok(target);
-        }
-
-        anyhow::bail!(
-            "Failed to auto-discover TV on local network. Ensure ADB network debugging is enabled."
-        );
     }
 
     #[must_use]
     pub fn target(&self) -> String {
-        self.resolve_target()
-            .unwrap_or_else(|_| format!("{}:{}", self.ip, self.port))
+        if let Ok(lock) = self.state.lock() {
+            if let Some(ref active) = lock.active_ip {
+                return format!("{active}:{}", self.port);
+            }
+            if !has_explicit_ip(&self.ip) {
+                if let Some(ref cached) = lock.cached_ip {
+                    return format!("{cached}:{}", self.port);
+                }
+            }
+        }
+        format!("{}:{}", self.ip, self.port)
+    }
+
+    fn adb_devices_output() -> Option<String> {
+        let output = Command::new("adb").args(["devices"]).output().ok()?;
+        Some(String::from_utf8_lossy(&output.stdout).into_owned())
     }
 
     fn is_target_connected(target: &str) -> bool {
@@ -107,26 +86,31 @@ impl AdbDevice {
 
     /// State ADB reports for `target` (`device`, `offline`, `unauthorized`, ...).
     fn device_state(target: &str) -> Option<String> {
-        let output = Command::new("adb").args(["devices"]).output().ok()?;
-        parse_device_state(&String::from_utf8_lossy(&output.stdout), target)
+        let devices = Self::adb_devices_output()?;
+        parse_device_state(&devices, target)
     }
 
     pub fn connect(&self) -> Result<bool> {
         let target = self.resolve_target()?;
+        Self::connect_target(&target)
+    }
 
+    fn connect_target(target: &str) -> Result<bool> {
         // `adb connect` keeps an existing transport that is in a broken state,
         // so a device stuck in `offline`/`authorizing` never recovers. The
         // transport has to be torn down first.
-        if Self::device_state(&target).is_some_and(|state| state != "device") {
-            let _ = Command::new("adb").args(["disconnect", &target]).output();
+        if Self::device_state(target).is_some_and(|state| state != "device") {
+            let mut disconnect = Command::new("adb");
+            disconnect.args(["disconnect", target]);
+            let _ = run_captured(&mut disconnect, ADB_CONNECT_TIMEOUT);
         }
 
-        let output = Command::new("adb")
-            .args(["connect", &target])
-            .output()
+        let mut command = Command::new("adb");
+        command.args(["connect", target]);
+        let output = run_captured(&mut command, ADB_CONNECT_TIMEOUT)
             .with_context(|| format!("Failed to run adb connect {target}"))?;
 
-        let text = String::from_utf8_lossy(&output.stdout);
+        let text = String::from_utf8_lossy(&output);
         Ok(text.contains("connected to") || text.contains("already connected"))
     }
 
@@ -146,8 +130,9 @@ impl AdbDevice {
     fn ensure_connected_target(&self) -> Result<String> {
         let target = self.resolve_target()?;
         if !Self::is_target_connected(&target) {
-            let connected = self.connect()?;
+            let connected = Self::connect_target(&target)?;
             if !connected {
+                self.clear_active_if_matches(&target);
                 anyhow::bail!("Could not connect to TV at {target}");
             }
             std::thread::sleep(Duration::from_millis(300));
@@ -204,22 +189,6 @@ impl AdbDevice {
     }
 }
 
-/// Returns true if no scan has run yet or the cooldown window has elapsed.
-fn should_scan_now(last_scan: Option<Instant>, now: Instant, cooldown: Duration) -> bool {
-    last_scan.is_none_or(|prev| now.saturating_duration_since(prev) >= cooldown)
-}
-
-/// Extract the state ADB lists for `target`, skipping the header line.
-fn parse_device_state(devices_output: &str, target: &str) -> Option<String> {
-    for line in devices_output.lines().skip(1) {
-        let mut parts = line.split_whitespace();
-        if parts.next() == Some(target) {
-            return parts.next().map(str::to_string);
-        }
-    }
-    None
-}
-
 /// True when an ADB error means the device hung up mid-command, which is the
 /// expected outcome of a reboot request rather than a failure.
 fn is_transport_drop(err: &anyhow::Error) -> bool {
@@ -227,62 +196,6 @@ fn is_transport_drop(err: &anyhow::Error) -> bool {
     ["closed", "offline", "reset", "broken pipe"]
         .iter()
         .any(|needle| message.contains(needle))
-}
-
-/// Run a command with stdout/stderr captured to temp files and a hard deadline.
-///
-/// Files are used instead of pipes so a large payload (`screencap` is several
-/// megabytes) can never block on a full pipe while the deadline is polled.
-fn run_captured(command: &mut Command, timeout: Duration) -> Result<Vec<u8>> {
-    let base = std::env::temp_dir().join(format!(
-        "terebi-adb-{}-{}",
-        std::process::id(),
-        TEMP_SEQ.fetch_add(1, Ordering::Relaxed)
-    ));
-    let out_path = base.with_extension("out");
-    let err_path = base.with_extension("err");
-
-    let out_file = File::create(&out_path)
-        .with_context(|| format!("Failed to create {}", out_path.display()))?;
-    let err_file = File::create(&err_path)
-        .with_context(|| format!("Failed to create {}", err_path.display()))?;
-
-    command
-        .stdin(Stdio::null())
-        .stdout(Stdio::from(out_file))
-        .stderr(Stdio::from(err_file));
-
-    let result = spawn_and_wait(command, timeout, &out_path, &err_path);
-    let _ = fs::remove_file(&out_path);
-    let _ = fs::remove_file(&err_path);
-    result
-}
-
-fn spawn_and_wait(
-    command: &mut Command,
-    timeout: Duration,
-    out_path: &std::path::Path,
-    err_path: &std::path::Path,
-) -> Result<Vec<u8>> {
-    let mut child = command.spawn().context("Failed to spawn adb")?;
-    let deadline = Instant::now() + timeout;
-
-    loop {
-        if let Some(status) = child.try_wait().context("Failed to poll adb")? {
-            let stdout = fs::read(out_path).unwrap_or_default();
-            if status.success() {
-                return Ok(stdout);
-            }
-            let stderr = fs::read_to_string(err_path).unwrap_or_default();
-            anyhow::bail!("adb exited with {status}: {}", stderr.trim());
-        }
-        if Instant::now() >= deadline {
-            let _ = child.kill();
-            let _ = child.wait();
-            anyhow::bail!("adb command timed out after {}s", timeout.as_secs());
-        }
-        std::thread::sleep(POLL_INTERVAL);
-    }
 }
 
 #[cfg(test)]
@@ -296,25 +209,6 @@ mod tests {
     }
 
     #[test]
-    fn test_parse_device_state_reads_reported_state() {
-        let output = concat!(
-            "List of devices attached\n",
-            "192.168.1.38:5555\toffline\n",
-            "emulator-5554\tdevice\n",
-            "\n"
-        );
-        assert_eq!(
-            parse_device_state(output, "192.168.1.38:5555").as_deref(),
-            Some("offline")
-        );
-        assert_eq!(
-            parse_device_state(output, "emulator-5554").as_deref(),
-            Some("device")
-        );
-        assert_eq!(parse_device_state(output, "10.0.0.2:5555"), None);
-    }
-
-    #[test]
     fn test_is_transport_drop_matches_disconnects() {
         for message in [
             "adb exited with exit status: 1: error: closed",
@@ -325,48 +219,5 @@ mod tests {
         }
         let genuine = anyhow::anyhow!("adb exited with exit status: 1: error: no devices found");
         assert!(!is_transport_drop(&genuine));
-    }
-
-    #[test]
-    fn test_run_captured_returns_stdout() -> Result<()> {
-        let mut cmd = Command::new("sh");
-        cmd.args(["-c", "printf hello"]);
-        assert_eq!(run_captured(&mut cmd, Duration::from_secs(5))?, b"hello");
-        Ok(())
-    }
-
-    #[test]
-    fn test_run_captured_reports_failure() {
-        let mut cmd = Command::new("sh");
-        cmd.args(["-c", "echo boom >&2; exit 3"]);
-        let err = run_captured(&mut cmd, Duration::from_secs(5));
-        let message = err.map_or_else(|e| e.to_string(), |_| String::new());
-        assert!(message.contains("boom"), "unexpected message: {message}");
-    }
-
-    #[test]
-    fn test_run_captured_enforces_timeout() {
-        let mut cmd = Command::new("sh");
-        cmd.args(["-c", "sleep 5"]);
-        let started = Instant::now();
-        let err = run_captured(&mut cmd, Duration::from_millis(200));
-        assert!(err.is_err());
-        assert!(
-            started.elapsed() < Duration::from_secs(3),
-            "timeout was not enforced"
-        );
-    }
-
-    #[test]
-    fn test_should_scan_now_enforces_cooldown() {
-        let t0 = Instant::now();
-        let cooldown = Duration::from_secs(300);
-        assert!(should_scan_now(None, t0, cooldown));
-        assert!(!should_scan_now(
-            Some(t0),
-            t0 + Duration::from_secs(10),
-            cooldown
-        ));
-        assert!(should_scan_now(Some(t0), t0 + cooldown, cooldown));
     }
 }

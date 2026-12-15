@@ -15,9 +15,17 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
 
 ## 3. Module & Interface Skeleton
 
-### `src/adb.rs` (Role: general, Lines: 372)
+### `src/adb/resolve.rs` (Role: general, Lines: 242)
+- **Responsibility**: Core general logic in src/adb/resolve.rs
+- **Imports**: use anyhow :: Result , use std :: time :: { Duration , Instant } , use crate :: discovery 
+
+### `src/adb/runner.rs` (Role: general, Lines: 102)
+- **Responsibility**: Core general logic in src/adb/runner.rs
+- **Imports**: use anyhow :: { Context , Result } , use std :: fs :: { self , File } , use std :: path :: Path , use std :: process :: { Command , Stdio } , use std :: sync :: atomic :: { AtomicU64 , Ordering } , use std :: time :: { Duration , Instant } 
+
+### `src/adb.rs` (Role: general, Lines: 223)
 - **Responsibility**: Core general logic in src/adb.rs
-- **Imports**: use anyhow :: { Context , Result } , use std :: fs :: { self , File } , use std :: process :: { Command , Stdio } , use std :: sync :: atomic :: { AtomicU64 , Ordering } , use std :: sync :: { Arc , Mutex } , use std :: time :: { Duration , Instant } , use crate :: discovery 
+- **Imports**: use anyhow :: { Context , Result } , use std :: process :: Command , use std :: sync :: { Arc , Mutex } , use std :: time :: Duration , use crate :: discovery , use resolve :: { has_explicit_ip , parse_device_state , resolve_with_scan , DiscoveryState } , use runner :: run_captured 
 - **Types & Enums**:
   ```rust
   pub struct AdbDevice
@@ -178,17 +186,19 @@ Entrypoint ──> CLI/Parser ──> Domain Logic ──> Infra/IO
   fn prompt_setup () -> Result < Self >
   ```
 
-### `src/discovery.rs` (Role: general, Lines: 234)
+### `src/discovery.rs` (Role: general, Lines: 341)
 - **Responsibility**: Core general logic in src/discovery.rs
-- **Imports**: use std :: fs , use std :: net :: { IpAddr , Ipv4Addr , SocketAddr , TcpStream , UdpSocket } , use std :: path :: { Path , PathBuf } , use std :: process :: Command , use std :: sync :: mpsc , use std :: thread , use std :: time :: Duration 
+- **Imports**: use std :: fs , use std :: net :: { IpAddr , Ipv4Addr , SocketAddr , TcpStream , UdpSocket } , use std :: path :: { Path , PathBuf } , use std :: process :: Command , use std :: sync :: atomic :: { AtomicBool , AtomicUsize , Ordering } , use std :: sync :: mpsc , use std :: thread , use std :: time :: Duration 
 - **Public Functions & Signatures**:
   ```rust
   fn is_emulator_serial (serial : & str) -> bool
   fn is_non_lan_ipv4 (ip : Ipv4Addr) -> bool
   fn probe_tcp_port (ip : & str , port : u16 , timeout : Duration) -> bool
-  fn find_attached_adb_device () -> Option < String >
-  fn detect_local_subnet_prefix () -> Option < String >
-  fn scan_subnet_for_adb (port : u16) -> Option < String >
+  fn find_attached_adb_device (port : u16) -> Option < String >
+  fn detect_local_lan_ip () -> Option < Ipv4Addr >
+  fn ordered_host_octets (center : Option < u8 >) -> Vec < u8 >
+  fn scan_nearby_for_adb (port : u16 , prev_ip : Option < & str >) -> Option < String >
+  fn scan_subnet_for_adb_near (port : u16 , prev_ip : Option < & str >) -> Option < String >
   fn cached_ip_path () -> PathBuf
   fn load_cached_ip (path : & Path) -> Option < String >
   fn save_cached_ip (path : & Path , ip : & str)
