@@ -9,6 +9,7 @@ mod config;
 mod discovery;
 mod input_log;
 mod media;
+mod self_update;
 mod session;
 mod tv;
 
@@ -79,6 +80,12 @@ enum Commands {
     Text,
     /// Run interactive setup wizard
     Setup,
+    /// Check GitHub Releases and update terebi to the latest version
+    Update {
+        /// Skip confirmation prompt and install immediately
+        #[arg(short = 'y', long)]
+        yes: bool,
+    },
 }
 
 fn print_banner() {
@@ -335,11 +342,22 @@ fn run_command(cmd: Commands, config: Option<TerebiConfig>) -> Result<()> {
             print_banner();
             handle_text(&build_tv(config)?)
         }
+        Commands::Update { yes } => {
+            self_update::run_update_cli(yes).map_err(|e| anyhow::anyhow!("{e}"))
+        }
     }
 }
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
+    if let Some(Commands::Update { yes }) = cli.command {
+        return self_update::run_update_cli(yes).map_err(|e| anyhow::anyhow!("{e}"));
+    }
+    let update_rx = if matches!(cli.command, Some(Commands::Daemon) | None) {
+        None
+    } else {
+        self_update::spawn_background_check()
+    };
     let cfg_path = TerebiConfig::config_path();
     let loaded_config = if cfg_path.exists() {
         Some(TerebiConfig::load()?)
@@ -347,12 +365,14 @@ fn main() -> Result<()> {
         None
     };
 
-    if loaded_config.is_none() && !matches!(cli.command, Some(Commands::Setup)) {
+    let result = if loaded_config.is_none() && !matches!(cli.command, Some(Commands::Setup)) {
         println!("  {} Configuration not found.", "ℹ".yellow().bold());
         println!("  Starting initial setup...\n");
         let new_config = TerebiConfig::prompt_setup()?;
-        return run_command(cli.command.unwrap_or(Commands::Daemon), Some(new_config));
-    }
-
-    run_command(cli.command.unwrap_or(Commands::Daemon), loaded_config)
+        run_command(cli.command.unwrap_or(Commands::Daemon), Some(new_config))
+    } else {
+        run_command(cli.command.unwrap_or(Commands::Daemon), loaded_config)
+    };
+    self_update::report_if_ready(update_rx);
+    result
 }
