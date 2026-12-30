@@ -1,6 +1,6 @@
 <div align="center">
 
-# 📺 テレビ (Terebi)
+# テレビ (Terebi)
 ### Pure-Rust Smart TV Telegram Controller & Watchdog
 
 > **Aesthetic, ultra-responsive Smart TV monitor, force-stop watchdog, and virtual remote powered by ADB over Wi-Fi and an authenticated 2-way Telegram bot.**
@@ -15,7 +15,7 @@
 
 <br>
 
-[⚡ Quick Start](#-quick-start) • [✨ Key Features](#-key-features) • [🔄 Architecture](#-architecture--workflow) • [📱 Telegram Commands](#-telegram-commands) • [🖥️ CLI Usage](#%EF%B8%8F-cli-usage) • [⚙️ Service Management](#%EF%B8%8F-service-management-systemd) • [🔧 Configuration](#-configuration)
+[Quick Start](#-quick-start) • [Key Features](#-key-features) • [Architecture](#-architecture--workflow) • [Telegram Commands](#-telegram-commands) • [CLI Usage](#%EF%B8%8F-cli-usage) • [Service Management](#%EF%B8%8F-service-management-systemd) • [Configuration](#-configuration)
 
 </div>
 
@@ -27,7 +27,7 @@
 
 ---
 
-## 🔄 Architecture & Workflow
+## Architecture & Workflow
 
 ```text
                       ┌─────────────────────────────────────────────────────────┐
@@ -59,26 +59,26 @@
 
 ---
 
-## ✨ Key Features
+## Key Features
 
 | Feature | Description |
 |---|---|
-| **🛑 App Murderer & Force-Stop** | Instantly kill runaway apps (`am force-stop`) with 1-tap inline buttons or `/kill [app]`, returning the TV to Home launcher. |
-| **🧹 App Data Erase** | Erase all data for an app the way a fresh install starts (`pm clear`): account, settings and cache. Paginated app picker with a confirmation step. |
-| **⌨️ Remote Key Logger** | Capture every remote key press from the TV's `WindowManager` channel into daily `YYYY-MM-DD.log` files with millisecond timestamps. Read them with `/logs` or `terebi logs`. |
-| **🔎 On-Screen Text** | Dump the accessibility tree on demand to read visible labels via `/text` or `terebi text`. Apps that draw text without exposing accessibility nodes will return nothing. |
-| **🎬 Live Playback Inspector** | Query active foreground apps, parsed media titles, artists/channels, playback state (▶️ / ⏸), and screen power. |
-| **📸 Lossless Screen Capture** | Streams raw TV screenshots via `adb exec-out screencap -p` directly as full-resolution photos to your Telegram chat. |
-| **🎮 Virtual D-Pad Remote** | Full interactive inline keyboard with D-pad (`⬆️`, `⬇️`, `⬅️`, `➡️`, `OK`), Back, Home, Play/Pause, and Volume buttons. |
-| **🚀 Direct App Launcher** | Launch favorite TV apps (`Disney+ Hotstar`, `YouTube`, `SmartTube`, `Netflix`, `Stremio`, `VLC`, `Jellyfin`, `Prime`) with `/open [app]`. |
-| **🛡️ Auto-Reconnecting Guardian** | Background ADB connection manager that automatically handles TV sleep, reboots, and network reconnects. |
-| **🔒 Strict Chat Whitelist** | Ignores unauthorized users and requests; only the designated `chat_id` can trigger commands or receive alerts. |
+| **App Murderer & Force-Stop**| Instantly kill runaway apps (`am force-stop`) with 1-tap inline buttons or `/kill [app]`, returning the TV to Home launcher. |
+| **App Data Erase**| Erase all data for an app the way a fresh install starts (`pm clear`): account, settings and cache. Paginated app picker with a confirmation step. |
+| **Remote Key Logger**| Capture every remote key press from the TV's `WindowManager` channel into daily `YYYY-MM-DD.log` files with millisecond timestamps. Read them with `/logs` or `terebi logs`. |
+| **On-Screen Text**| Dump the accessibility tree on demand to read visible labels via `/text` or `terebi text`. Apps that draw text without exposing accessibility nodes will return nothing. |
+| **Live Playback Inspector**| Query active foreground apps, parsed media titles, artists/channels, playback state (▶ / ), and screen power. |
+| **Lossless Screen Capture**| Streams raw TV screenshots via `adb exec-out screencap -p` directly as full-resolution photos to your Telegram chat. |
+| **Virtual D-Pad Remote**| Full interactive inline keyboard with D-pad (``, ``, ``, ``, `OK`), Back, Home, Play/Pause, and Volume buttons. |
+| **Direct App Launcher**| Launch favorite TV apps (`Disney+ Hotstar`, `YouTube`, `SmartTube`, `Netflix`, `Stremio`, `VLC`, `Jellyfin`, `Prime`) with `/open [app]`. |
+| **Auto-Reconnecting Guardian**| Background ADB connection manager that automatically handles TV sleep, reboots, and network reconnects. |
+| **Strict Chat Whitelist**| Ignores unauthorized users and requests; only the designated `chat_id` can trigger commands or receive alerts. |
 
 ---
 
-## 🚀 Quick Start
+## Quick Start
 
-### 🪄 One-Liner Magic (Recommended)
+### One-Liner Magic (Recommended)
 
 Install `terebi` in seconds with automated binary extraction and systemd service setup:
 
@@ -90,7 +90,7 @@ Prebuilt tarballs ship for `x86_64` Linux with matching `SHA256SUMS.txt`. Binari
 
 <br>
 
-### 🛠️ Manual Build from Source
+### Manual Build from Source
 
 ```bash
 # 1. Clone & compile release binary
@@ -126,13 +126,13 @@ systemctl --user enable --now terebi.service
 
 ---
 
-## 📱 Telegram Commands
+## Telegram Commands
 
 Send these commands directly to your private bot:
 
 | Command | Description | Inline Actions |
 |---|---|---|
-| `/status`, `/now` | View current TV app, media title, playing state, and display status | `[ 🛑 Kill App ]`, `[ 🧹 Erase All Data ]`, `[ 📸 Screen ]`, `[ 🎮 Remote ]`, `[ 🔄 Refresh ]` |
+| `/status`, `/now` | View current TV app, media title, playing state, and display status | `[Kill App ]`, `[Erase All Data ]`, `[Screen ]`, `[Remote ]`, `[Refresh ]` |
 | `/screen`, `/screenshot` | Take a live screenshot of the TV screen and send as a photo | — |
 | `/kill` | Open the interactive App Murderer menu | Select from Hotstar, YouTube, Netflix, Stremio, SmartTube, etc. |
 | `/kill [app]` | Force stop specific app (e.g. `/kill youtube`, `/kill netflix`, `/kill yt`) | Drops to home screen after termination |
@@ -143,14 +143,14 @@ Send these commands directly to your private bot:
 | `/log on` \| `/log off` | Start, stop, or check remote key capture | — |
 | `/text` | Read the text currently visible on screen (best effort) | — |
 | `/remote` | Render virtual D-pad remote control keypad | Directional arrows, OK, Home, Back, Volume +/-, Pause, Mute |
-| `/reboot` | Reboot the TV over ADB; requests a one-tap confirmation | `[ 🔄 Reboot Now ]`, `[ ❌ Cancel ]` |
-| `/poweroff` | Power the TV off; falls back to the power key (sleep) if the firmware refuses | `[ 🌙 Power Off Now ]`, `[ ❌ Cancel ]` |
+| `/reboot` | Reboot the TV over ADB; requests a one-tap confirmation | `[Reboot Now ]`, `[Cancel ]` |
+| `/poweroff` | Power the TV off; falls back to the power key (sleep) if the firmware refuses | `[Power Off Now ]`, `[Cancel ]` |
 | `/open [app]` | Launch TV application (e.g. `/open hotstar`, `/open youtube`, `/open stremio`) | — |
 | `/help` | Display quick commands guide | — |
 
 ---
 
-## 🖥️ CLI Usage
+## CLI Usage
 
 `terebi` also functions as a standalone command-line tool:
 
@@ -201,7 +201,7 @@ terebi connect
 
 ---
 
-## ⚙️ Service Management (systemd)
+## Service Management (systemd)
 
 `terebi` runs as an unprivileged user daemon managed by `systemd`. Useful operations:
 
@@ -217,7 +217,7 @@ terebi connect
 
 ---
 
-## 🔧 Configuration
+## Configuration
 
 Settings are stored at `$XDG_CONFIG_HOME/terebi/config.json` (`~/.config/terebi/config.json` by default). Running setup again backs up the previous file to `config.json.bak`:
 
@@ -251,7 +251,7 @@ Run `terebi setup` at any time to reconfigure credentials interactively.
 
 ---
 
-## 📜 License
+## License
 
 Licensed under the [MIT License](LICENSE).  
 © Praveen Senpai ([@Praveensenpai](https://github.com/Praveensenpai))
