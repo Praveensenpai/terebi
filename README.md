@@ -1,152 +1,77 @@
 <div align="center">
 
-# Terebi · テレビ
+# Terebi
 
-Use your computer as a remote for Android TV. Check the screen, close an app or send commands through Telegram.
+**Control your Android TV or Google TV from Telegram over local Wi-Fi, with screenshots, a remote pad, and app controls.**
 
-[![Download](https://img.shields.io/badge/Download-89b4fa?style=flat&logo=github&logoColor=1e1e2e)](https://github.com/Praveensenpai/terebi/releases/latest) [![Get help](https://img.shields.io/badge/Get_help-cba6f7?style=flat&logo=github&logoColor=1e1e2e)](https://github.com/Praveensenpai/terebi/issues)
+[![Download Latest](https://img.shields.io/badge/Download-Latest_Release-89b4fa?style=for-the-badge&logo=github&logoColor=1e1e2e)](https://github.com/Praveensenpai/terebi/releases/latest)
+[![Quick Start](https://img.shields.io/badge/Quick_Start-Install-a6e3a1?style=for-the-badge&logo=linux&logoColor=1e1e2e)](#quick-start)
+[![Usage](https://img.shields.io/badge/Usage-Commands-cba6f7?style=for-the-badge&logo=telegram&logoColor=1e1e2e)](#usage)
+[![Report Issue](https://img.shields.io/badge/Support-Issues-f38ba8?style=for-the-badge&logo=github&logoColor=1e1e2e)](https://github.com/Praveensenpai/terebi/issues)
+
+![Release](https://img.shields.io/github/v/release/Praveensenpai/terebi?style=flat-square&color=cba6f7)
+![Platform](https://img.shields.io/badge/Platform-Linux-FCC624?style=flat-square&logo=linux&logoColor=black)
+![License](https://img.shields.io/badge/License-MIT-89b4fa?style=flat-square)
 
 </div>
 
-## Get started
+---
 
-You’ll need Android Debug Bridge (ADB) and a TV on your local network. Only approve debugging connections from computers you trust.
+## <img src="https://api.iconify.design/lucide/sparkles.svg?color=%23cba6f7" width="18" height="18" align="absmiddle" /> Features
+
+| | Feature | What it does |
+| :---: | :--- | :--- |
+| <img src="https://api.iconify.design/lucide/gamepad-2.svg?color=%2389b4fa" width="16" height="16" /> | **Phone Remote** | Use inline D-pad, Back, Home, Play/Pause, and Volume buttons in Telegram. |
+| <img src="https://api.iconify.design/lucide/camera.svg?color=%23a6e3a1" width="16" height="16" /> | **Live Screenshots** | See what is playing on your TV right inside your chat. |
+| <img src="https://api.iconify.design/lucide/power.svg?color=%23f38ba8" width="16" height="16" /> | **App Controls** | Launch, force-stop, or wipe data for stuck TV apps (with optional delay). |
+| <img src="https://api.iconify.design/lucide/wifi.svg?color=%23f9e2af" width="16" height="16" /> | **Private & Local** | Talks straight to your TV over local Wi-Fi and accepts only your chat ID. |
+| <img src="https://api.iconify.design/lucide/refresh-cw.svg?color=%23cba6f7" width="16" height="16" /> | **Auto Reconnect** | Reconnects quietly after TV sleep or reboots. |
+
+---
+
+## <img src="https://api.iconify.design/lucide/download.svg?color=%2389b4fa" width="18" height="18" align="absmiddle" /> Quick Start
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Praveensenpai/terebi/main/install.sh | bash
 ```
 
-## Try it out
-
-Run `terebi setup` and follow the pairing prompts. Then use `terebi status` to check the connection or `terebi screen -o tv.png` to save a screenshot.
-
-<details>
-<summary>Telegram remote</summary>
-
-Send these commands directly to your private bot:
-
-| Command | Description | Inline Actions |
-|---|---|---|
-| `/status`, `/now` | View current TV app, media title, playing state, and display status | `[Kill App ]`, `[Erase All Data ]`, `[Screen ]`, `[Remote ]`, `[Refresh ]` |
-| `/screen`, `/screenshot` | Take a live screenshot of the TV screen and send as a photo |  -  |
-| `/kill` | Open the interactive App Murderer menu | Select from Hotstar, YouTube, Netflix, Stremio, SmartTube, etc. |
-| `/kill [app]` | Force stop specific app (e.g. `/kill youtube`, `/kill netflix`, `/kill yt`) | Drops to home screen after termination |
-| `/clear` | Browse all user-installed & launchable TV apps, most-used first | Paginated list prompting `Instant`, `5 mins`, `15 mins`, `30 mins`, or `1 hour` |
-| `/clear [app] [delay]` | Erase app data now or schedule a delay (e.g. `/clear hotstar`, `/clear hotstar 15`, `/clear hotstar 1h`) | Prompts when to clear if omitted; supports `cancel` and `list` |
-| `/cancelwipe` | Cancel all active scheduled app data wipes |  -  |
-| `/logs` | Show the last 40 captured remote key presses |  -  |
-| `/log on` \| `/log off` | Start, stop, or check remote key capture |  -  |
-| `/text` | Read the text currently visible on screen (best effort) |  -  |
-| `/remote` | Render virtual D-pad remote control keypad | Directional arrows, OK, Home, Back, Volume +/-, Pause, Mute |
-| `/reboot` | Reboot the TV over ADB; requests a one-tap confirmation | `[Reboot Now ]`, `[Cancel ]` |
-| `/poweroff` | Power the TV off; falls back to the power key (sleep) if the firmware refuses | `[Power Off Now ]`, `[Cancel ]` |
-| `/open [app]` | Launch TV application (e.g. `/open hotstar`, `/open youtube`, `/open stremio`) |  -  |
-| `/help` | Display quick commands guide |  -  |
-
-</details>
-
-<details>
-<summary>Terminal commands</summary>
-
-`terebi` also functions as a standalone command-line tool:
+Set it up and update anytime:
 
 ```bash
-# Interactive setup wizard
 terebi setup
+terebi update
+```
 
-# Start the background Telegram daemon
-terebi daemon
+<details>
+<summary>Build from source</summary>
 
-# Inspect TV status from terminal
-terebi status
-
-# Capture TV screenshot to disk
-terebi screen -o tv_preview.png
-
-# Force stop an app via CLI
-terebi kill youtube
-
-# Erase all app data like a fresh install (pm clear)
-terebi clear hotstar
-terebi clear hotstar --delay 15
-
-# Show the newest remote-key log
-terebi logs --lines 40
-
-# Read the text currently visible on screen
-terebi text
-
-# List installed third-party apps, most recently used first
-terebi apps
-
-# Launch an app
-terebi open hotstar
-
-# Send a remote keypress (up, down, left, right, ok, back, home, pause, volup, voldown, mute)
-terebi remote home
-
-# Reboot the TV
-terebi reboot
-
-# Power the TV off (falls back to sleep if the firmware refuses)
-terebi poweroff
-
-# Test connection to TV ADB
-terebi connect
+```bash
+git clone https://github.com/Praveensenpai/terebi.git
+cd terebi && cargo build --release
+install -Dm 755 target/release/terebi ~/.local/bin/terebi
 ```
 
 </details>
 
-<details>
-<summary>Run in the background</summary>
+---
 
-`terebi` runs as an unprivileged user daemon managed by `systemd`. Useful operations:
+## <img src="https://api.iconify.design/lucide/terminal.svg?color=%23a6e3a1" width="18" height="18" align="absmiddle" /> Usage
 
-| Action | Command |
-|---|---|
-| **Check service status** | `systemctl --user status terebi.service` |
-| **Start service** | `systemctl --user start terebi.service` |
-| **Stop service** | `systemctl --user stop terebi.service` |
-| **Restart service** | `systemctl --user restart terebi.service` |
-| **Enable on boot** | `systemctl --user enable terebi.service` |
-| **Disable from boot** | `systemctl --user disable terebi.service` |
-| **Stream live watchdog logs** | `journalctl --user -u terebi.service -f` |
+| Telegram | What it does |
+| :--- | :--- |
+| `/status` | Check the active app, title, and playback state |
+| `/screen` | Send a live screenshot |
+| `/remote` | Open the button remote |
+| `/open`, `/kill`, `/clear` | Launch, force-stop, or erase app data |
+| `/reboot`, `/poweroff` | Restart or turn off the TV (asks to confirm) |
+| `/logs`, `/text` | View recent remote presses or visible text |
 
-</details>
+CLI shortcuts: `terebi status`, `terebi screen -o tv.png`, `terebi kill youtube`, `terebi daemon`.
 
-<details>
-<summary>Settings</summary>
+Settings live in `~/.config/terebi/config.json` (managed by `terebi setup`).
 
-Settings are stored at `$XDG_CONFIG_HOME/terebi/config.json` (`~/.config/terebi/config.json` by default). Running setup again backs up the previous file to `config.json.bak`:
+---
 
-```json
-{
-  "bot_token": "YOUR_TELEGRAM_BOT_TOKEN",
-  "chat_id": "YOUR_TELEGRAM_CHAT_ID",
-  "tv_ip": "192.168.1.50",
-  "tv_port": 5555,
-  "friendly_name": "Living Room TV",
-  "logging": {
-    "enabled": false,
-    "dir": "~/.local/share/terebi/logs"
-  }
-}
-```
+## License
 
-| Key | Type | Meaning |
-|---|---|---|
-| `bot_token` | string | Telegram bot token from BotFather |
-| `chat_id` | string | The only chat allowed to control the TV |
-| `tv_ip` | string | TV address, or `auto` to discover it on the LAN |
-| `tv_port` | number | ADB port, normally `5555` |
-| `friendly_name` | string | Name shown in Telegram cards |
-| `logging.enabled` | bool | Start remote-key capture when the daemon boots |
-| `logging.dir` | string | Log directory; `~/` is expanded. Files are `YYYY-MM-DD.log` |
-
-`/log on` and `/log off` override `logging.enabled` at runtime without editing the file.
-
-Run `terebi setup` at any time to reconfigure credentials interactively.
-
-</details>
-
-[License](LICENSE)
+MIT License · [Praveensenpai](https://github.com/Praveensenpai)
