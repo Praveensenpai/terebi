@@ -4,6 +4,8 @@ version = "0.4.1"
 edition = "2021"
 authors = ["Praveensenpai <pvnt20@gmail.com>"]
 description = "Aesthetic, pure-Rust Smart TV Telegram controller & watchdog via ADB"
+repository = "https://github.com/Praveensenpai/terebi"
+license = "MIT"
 
 [dependencies]
 koushin = { git = "https://github.com/Praveensenpai/koushin.git", tag = "v0.1.0" }
@@ -13,14 +15,6 @@ anyhow = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls", "multipart"] }
-
-[profile.release]
-opt-level = 3
-lto = "thin"
-codegen-units = 4
-panic = "abort"
-strip = true
-
 [lints.rust]
 unused = "deny"
 dead_code = "deny"
@@ -31,3 +25,15 @@ all = { level = "deny", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
 unwrap_used = "deny"
 expect_used = "deny"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = 0
+
+[profile.release]
+strip = "symbols"
+lto = "thin"
+opt-level = "s"
+panic = "abort"
