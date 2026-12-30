@@ -9,7 +9,12 @@ mod config;
 mod discovery;
 mod input_log;
 mod media;
-mod self_update;
+const UPDATE: koushin::UpdateConfig = koushin::UpdateConfig::new(
+    "Praveensenpai/terebi",
+    "terebi",
+    env!("CARGO_PKG_VERSION"),
+    "TEREBI_NO_UPDATE_CHECK",
+);
 mod session;
 mod tv;
 
@@ -343,7 +348,7 @@ fn run_command(cmd: Commands, config: Option<TerebiConfig>) -> Result<()> {
             handle_text(&build_tv(config)?)
         }
         Commands::Update { yes } => {
-            self_update::run_update_cli(yes).map_err(|e| anyhow::anyhow!("{e}"))
+            koushin::run_update_cli(&UPDATE, yes).map_err(|e| anyhow::anyhow!("{e}"))
         }
     }
 }
@@ -351,12 +356,12 @@ fn run_command(cmd: Commands, config: Option<TerebiConfig>) -> Result<()> {
 fn main() -> Result<()> {
     let cli = Cli::parse();
     if let Some(Commands::Update { yes }) = cli.command {
-        return self_update::run_update_cli(yes).map_err(|e| anyhow::anyhow!("{e}"));
+        return koushin::run_update_cli(&UPDATE, yes).map_err(|e| anyhow::anyhow!("{e}"));
     }
     let update_rx = if matches!(cli.command, Some(Commands::Daemon) | None) {
         None
     } else {
-        self_update::spawn_background_check()
+        koushin::spawn_background_check(&UPDATE)
     };
     let cfg_path = TerebiConfig::config_path();
     let loaded_config = if cfg_path.exists() {
@@ -373,6 +378,6 @@ fn main() -> Result<()> {
     } else {
         run_command(cli.command.unwrap_or(Commands::Daemon), loaded_config)
     };
-    self_update::report_if_ready(update_rx);
+    koushin::report_if_ready(&UPDATE, update_rx);
     result
 }
